@@ -1,0 +1,273 @@
+import json
+import os
+from datetime import datetime
+from zoneinfo import ZoneInfo
+import re
+from tabulate import tabulate  # pip install tabulate
+
+# ===========================
+# Configurações globais
+# ===========================
+DATA_FILE = "computers.json"
+BRASILIA = ZoneInfo("America/Sao_Paulo")
+computers = {}  # Cliente -> Unidade -> Lista de computadores
+
+# ===========================
+# Funções utilitárias
+# ===========================
+def current_time():
+    """Retorna data e hora atual de Brasília formatada."""
+    return datetime.now(BRASILIA).strftime("%d/%m/%Y %H:%M")
+
+def save_data():
+    with open(DATA_FILE, "w", encoding="utf-8") as f:
+        json.dump(computers, f, indent=4, ensure_ascii=False)
+
+def load_data():
+    global computers
+    if os.path.exists(DATA_FILE):
+        with open(DATA_FILE, "r", encoding="utf-8") as f:
+            computers = json.load(f)
+
+def input_not_empty(prompt):
+    while True:
+        value = input(prompt).strip()
+        if value:
+            return value
+        print("⚠️ Campo obrigatório. Tente novamente.")
+
+def validate_ip(ip):
+    if not ip:
+        return True
+    pattern = r"^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$"
+    return bool(re.match(pattern, ip) and all(0 <= int(octet) <= 255 for octet in ip.split(".")))
+
+def find_computer(client, unit, codigo):
+    return next((c for c in computers.get(client, {}).get(unit, []) if c["codigo"] == codigo), None)
+
+# ===========================
+# Funções principais
+# ===========================
+def add_computer():
+    client = input_not_empty("Cliente: ")
+    unit = input_not_empty("Unidade: ")
+    codigo = input_not_empty("Código do computador: ")
+
+    if find_computer(client, unit, codigo):
+        print("⚠️ Computador com este código já existe nesta unidade.")
+        return
+
+    hostname = input("Hostname: ").strip()
+    ip = input("IP: ").strip()
+    while ip and not validate_ip(ip):
+        print("⚠️ IP inválido. Use o formato correto (ex: 192.168.0.1).")
+        ip = input("IP: ").strip()
+
+    setor = input("Setor: ").strip()
+    sistema = input("Sistema Operacional: ").strip()
+    antivirus = input("Antivírus: ").strip()
+    memoria = input("Memória RAM: ").strip()
+    office = input("Office instalado: ").strip()
+    processador = input("Processador: ").strip()
+    armazenamento = input("Armazenamento: ").strip()
+    marca = input("Marca: ").strip()
+    licencas = input("Licenças: ").strip()
+
+    new_comp = {
+        "codigo": codigo,
+        "hostname": hostname,
+        "ip": ip,
+        "ativo": True,
+        "criado_em": current_time(),
+        "setor": setor,
+        "sistema": sistema,
+        "antivirus": antivirus,
+        "memoria": memoria,
+        "office": office,
+        "processador": processador,
+        "armazenamento": armazenamento,
+        "marca": marca,
+        "licencas": licencas
+    }
+
+    computers.setdefault(client, {}).setdefault(unit, []).append(new_comp)
+    save_data()
+    print("✅ Computador adicionado com sucesso!")
+
+def update_computer():
+    client = input_not_empty("Cliente: ")
+    unit = input_not_empty("Unidade: ")
+    codigo = input_not_empty("Código do computador: ")
+
+    comp = find_computer(client, unit, codigo)
+    if not comp:
+        print("⚠️ Computador não encontrado.")
+        return
+
+    comp["hostname"] = input(f"Novo hostname ({comp.get('hostname','')}): ").strip() or comp.get('hostname','')
+
+    ip = input(f"Novo IP ({comp.get('ip','')}): ").strip()
+    while ip and not validate_ip(ip):
+        print("⚠️ IP inválido. Tente novamente.")
+        ip = input("Novo IP: ").strip()
+    comp["ip"] = ip or comp.get('ip','')
+
+    comp["setor"] = input(f"Novo Setor ({comp.get('setor','')}): ").strip() or comp.get('setor','')
+    comp["sistema"] = input(f"Novo Sistema Operacional ({comp.get('sistema','')}): ").strip() or comp.get('sistema','')
+    comp["antivirus"] = input(f"Novo Antivírus ({comp.get('antivirus','')}): ").strip() or comp.get('antivirus','')
+    comp["memoria"] = input(f"Nova Memória RAM ({comp.get('memoria','')}): ").strip() or comp.get('memoria','')
+    comp["office"] = input(f"Novo Office ({comp.get('office','')}): ").strip() or comp.get('office','')
+    comp["processador"] = input(f"Novo Processador ({comp.get('processador','')}): ").strip() or comp.get('processador','')
+    comp["armazenamento"] = input(f"Novo Armazenamento ({comp.get('armazenamento','')}): ").strip() or comp.get('armazenamento','')
+    comp["marca"] = input(f"Nova Marca ({comp.get('marca','')}): ").strip() or comp.get('marca','')
+    comp["licencas"] = input(f"Novas Licenças ({comp.get('licencas','')}): ").strip() or comp.get('licencas','')
+
+    save_data()
+    print("✅ Computador atualizado com sucesso!")
+
+def activate_deactivate_computer():
+    client = input_not_empty("Cliente: ")
+    unit = input_not_empty("Unidade: ")
+    codigo = input_not_empty("Código do computador: ")
+
+    comp = find_computer(client, unit, codigo)
+    if not comp:
+        print("⚠️ Computador não encontrado.")
+        return
+
+    comp["ativo"] = not comp.get("ativo", True)
+    save_data()
+    print(f"✅ Status atualizado: {'Ativo' if comp['ativo'] else 'Inativo'}")
+
+def list_computers():
+    if not computers:
+        print("ℹ️ Nenhum computador cadastrado.")
+        return
+
+    for client in sorted(computers):
+        print(f"\n\033[94mCliente: {client}\033[0m")
+        for unit in sorted(computers[client]):
+            print(f"  Unidade: {unit}")
+            for comp in computers[client][unit]:
+                status = "\033[92m[ATIVO]\033[0m" if comp.get("ativo", True) else "\033[91m[INATIVO]\033[0m"
+                print(f"   - {comp['codigo']} {status} | Hostname: {comp.get('hostname','')} | IP: {comp.get('ip','')} | "
+                      f"Setor: {comp.get('setor','')} | Sistema: {comp.get('sistema','')} | "
+                      f"Antivírus: {comp.get('antivirus','')} | RAM: {comp.get('memoria','')} | "
+                      f"Office: {comp.get('office','')} | Processador: {comp.get('processador','')} | "
+                      f"Armazenamento: {comp.get('armazenamento','')} | Marca: {comp.get('marca','')} | "
+                      f"Licenças: {comp.get('licencas','')}")
+
+def list_by_status():
+    status_filter = input_not_empty("Digite 'ativo' ou 'inativo' para listar: ").lower()
+    if status_filter not in ["ativo", "inativo"]:
+        print("⚠️ Opção inválida.")
+        return
+
+    is_active = (status_filter == "ativo")
+
+    print("\nFiltrar por campo específico (opcional):")
+    print("1. Nenhum")
+    print("2. Setor")
+    print("3. Sistema Operacional")
+    print("4. Marca")
+    filtro_extra = input("Escolha uma opção (1-4): ").strip()
+    filtro_valor = None
+    campo_map = {"2": "setor", "3": "sistema", "4": "marca"}
+    if filtro_extra in ["2","3","4"]:
+        filtro_valor = input("Digite o valor para filtrar: ").strip()
+
+    encontrados = False
+
+    for client in sorted(computers):
+        for unit in sorted(computers[client]):
+            for comp in computers[client][unit]:
+                if comp.get("ativo", True) != is_active:
+                    continue
+                if filtro_valor:
+                    campo = campo_map.get(filtro_extra)
+                    if campo and comp.get(campo,"").lower() != filtro_valor.lower():
+                        continue
+                if not encontrados:
+                    print(f"\n📂 Computadores {status_filter}:")
+                    encontrados = True
+                status = "\033[92m[ATIVO]\033[0m" if comp["ativo"] else "\033[91m[INATIVO]\033[0m"
+                print(f"- {comp['codigo']} {status} | Cliente: {client} | Unidade: {unit} | "
+                      f"Hostname: {comp.get('hostname','')} | Setor: {comp.get('setor','')} | "
+                      f"Sistema: {comp.get('sistema','')} | Marca: {comp.get('marca','')} | "
+                      f"IP: {comp.get('ip','')} | Office: {comp.get('office','')} | RAM: {comp.get('memoria','')} | "
+                      f"Processador: {comp.get('processador','')} | Armazenamento: {comp.get('armazenamento','')} | "
+                      f"Antivírus: {comp.get('antivirus','')} | Licenças: {comp.get('licencas','')}")
+
+    if not encontrados:
+        print(f"ℹ️ Nenhum computador {status_filter} encontrado com os filtros aplicados.")
+
+def show_computer_info():
+    """Exibe todas as informações de um computador específico em tabela detalhada."""
+    client = input_not_empty("Cliente: ")
+    unit = input_not_empty("Unidade: ")
+    codigo = input_not_empty("Código do computador: ")
+
+    comp = find_computer(client, unit, codigo)
+    if not comp:
+        print("⚠️ Computador não encontrado.")
+        return
+
+    # Preparar dados para tabela
+    table_data = []
+    for key, value in comp.items():
+        if key == "ativo":
+            value = "\033[92mAtivo\033[0m" if value else "\033[91mInativo\033[0m"
+        table_data.append([key.capitalize(), value])
+
+    # Adicionar cliente e unidade à tabela
+    table_data.insert(0, ["Unidade", unit])
+    table_data.insert(0, ["Cliente", client])
+
+    print(f"\n\033[94m=== Informações do Computador: {codigo} ===\033[0m")
+    print(tabulate(table_data, headers=["Campo", "Valor"], tablefmt="fancy_grid"))
+
+# ===========================
+# Menu principal
+# ===========================
+def menu():
+    load_data()
+    while True:
+        print("\n\033[94m=== Sistema de Estoque de Computadores ===\033[0m")
+        print(f"\033[90m{current_time()} (Horário de Brasília)\033[0m")
+
+        print("\033[92m1. Adicionar computador\033[0m")
+        print("\033[92m2. Atualizar computador\033[0m")
+        print("\033[92m3. Ativar/Desativar computador\033[0m")
+        print("\033[93m4. Listar todas as unidades e computadores (por cliente)\033[0m")
+        print("\033[93m5. Listar computadores por status (ativo/inativo)\033[0m")
+        print("\033[93m6. Mostrar tabela completa de computadores\033[0m")
+        print("\033[96m7. Consultar computador específico\033[0m")
+        print("\033[91m8. Sair\033[0m")
+
+        choice = input("\nEscolha uma opção: ").strip()
+        if choice == "1":
+            add_computer()
+        elif choice == "2":
+            update_computer()
+        elif choice == "3":
+            activate_deactivate_computer()
+        elif choice == "4":
+            list_computers()
+        elif choice == "5":
+            list_by_status()
+        elif choice == "6":
+            show_full_table()
+        elif choice == "7":
+            show_computer_info()
+        elif choice == "8":
+            print("\033[91m👋 Saindo do sistema...\033[0m")
+            break
+            
+        else:
+            print("⚠️ Opção inválida. Tente novamente.")
+
+# ===========================
+# Executar
+# ===========================
+if __name__ == "__main__":
+    menu()
